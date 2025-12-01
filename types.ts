@@ -13,6 +13,7 @@ export interface FeedbackItem {
   date: string;
   sentiment: 'Positive' | 'Neutral' | 'Negative';
   topics: string[];
+  keywords: string[];
   source?: string;
   rating?: number;
 }

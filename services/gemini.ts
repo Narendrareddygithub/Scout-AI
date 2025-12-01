@@ -3,7 +3,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { FeedbackItem } from "../types";
 
 const getAiClient = () => {
-  const apiKey = process.env.API_KEY;
+  const apiKey = import.meta.env.VITE_API_KEY;
   if (!apiKey) {
     throw new Error("API Key is missing");
   }
@@ -184,6 +184,8 @@ export const analyzeBatch = async (rows: any[], mapping: Record<string, string>)
     For each item:
     1. Determine sentiment (Positive, Neutral, Negative).
     2. Extract up to 2 key topics (e.g., "Pricing", "UX", "Bugs").
+    3. Extract up to 3 relevant keywords from the text.
+    4. Normalize the provided date into a valid ISO 8601 date string (YYYY-MM-DD).
     
     Data:
     ${JSON.stringify(minifiedData)}
@@ -201,7 +203,9 @@ export const analyzeBatch = async (rows: any[], mapping: Record<string, string>)
           properties: {
             id: { type: Type.INTEGER },
             sentiment: { type: Type.STRING, enum: ['Positive', 'Neutral', 'Negative'] },
-            topics: { type: Type.ARRAY, items: { type: Type.STRING } }
+            topics: { type: Type.ARRAY, items: { type: Type.STRING } },
+            keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+            date: { type: Type.STRING },
           }
         }
       }
@@ -221,9 +225,10 @@ export const analyzeBatch = async (rows: any[], mapping: Record<string, string>)
     return {
       id: crypto.randomUUID(),
       originalText: item.text,
-      date: item.date,
+      date: analysis?.date || item.date,
       sentiment: analysis?.sentiment || 'Neutral',
       topics: analysis?.topics || [],
+      keywords: analysis?.keywords || [],
       rating: mapping.rating && originalRow[mapping.rating] ? Number(originalRow[mapping.rating]) : undefined
     };
   });
