@@ -1,7 +1,8 @@
 import React from 'react';
-import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip } from 'recharts';
+import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, LineChart, Line } from 'recharts';
 import { FeedbackItem, DatasetStats } from '../types';
 import { Activity, ThumbsUp, ThumbsDown, MessageSquare } from 'lucide-react';
+import KeywordCloud from './KeywordCloud';
 
 interface DashboardProps {
   data: FeedbackItem[];
@@ -9,8 +10,8 @@ interface DashboardProps {
 
 const Dashboard: React.FC<DashboardProps> = ({ data }) => {
   // Calculate Stats
-  const stats: DatasetStats = React.useMemo(() => {
-    const s = {
+const { stats, sentimentTrendData, topTopicsData, keywordData } = React.useMemo(() => {
+    const s: DatasetStats = {
       total: data.length,
       positive: data.filter(i => i.sentiment === 'Positive').length,
       neutral: data.filter(i => i.sentiment === 'Neutral').length,
@@ -18,19 +19,47 @@ const Dashboard: React.FC<DashboardProps> = ({ data }) => {
       topTopics: [] as { topic: string; count: number }[]
     };
 
-    const topicMap: Record<string, number> = {};
+    const topicMap: Record<string, { topic: string; Positive: number; Negative: number; Neutral: number; total: number }> = {};
     data.forEach(item => {
       item.topics.forEach(t => {
-        topicMap[t] = (topicMap[t] || 0) + 1;
+        if (!topicMap[t]) {
+          topicMap[t] = { topic: t, Positive: 0, Negative: 0, Neutral: 0, total: 0 };
+        }
+        topicMap[t][item.sentiment]++;
+        topicMap[t].total++;
       });
     });
 
-    s.topTopics = Object.entries(topicMap)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([topic, count]) => ({ topic, count }));
+    const topTopicsData = Object.values(topicMap)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
 
-    return s;
+    s.topTopics = topTopicsData.map(t => ({ topic: t.topic, count: t.total }));
+
+    const trendData: Record<string, { date: string; Positive: number; Negative: number; Neutral: number }> = {};
+    data.forEach(item => {
+      const date = new Date(item.date).toLocaleDateString();
+      if (!trendData[date]) {
+        trendData[date] = { date, Positive: 0, Negative: 0, Neutral: 0 };
+      }
+      trendData[date][item.sentiment]++;
+    });
+
+    const sentimentTrendData = Object.values(trendData).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    const keywordMap: Record<string, number> = {};
+    data.forEach(item => {
+      item.keywords.forEach(k => {
+        keywordMap[k] = (keywordMap[k] || 0) + 1;
+      });
+    });
+
+    const keywordData = Object.entries(keywordMap)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 50)
+      .map(([text, value]) => ({ text, value }));
+
+    return { stats: s, sentimentTrendData, topTopicsData, keywordData };
   }, [data]);
 
   const sentimentData = [
@@ -127,11 +156,11 @@ const Dashboard: React.FC<DashboardProps> = ({ data }) => {
 
         {/* Top Topics */}
         <div className="bg-slate-800 border border-slate-700 p-6 rounded-xl">
-          <h3 className="text-lg font-semibold text-white mb-6">Trending Topics</h3>
+          <h3 className="text-lg font-semibold text-white mb-6">Trending Topics by Sentiment</h3>
           <div className="h-64">
              <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={stats.topTopics}
+                data={topTopicsData}
                 layout="vertical"
                 margin={{ top: 5, right: 30, left: 40, bottom: 5 }}
               >
@@ -141,11 +170,41 @@ const Dashboard: React.FC<DashboardProps> = ({ data }) => {
                     cursor={{fill: '#334155', opacity: 0.4}}
                     contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#f8fafc' }} 
                 />
-                <Bar dataKey="count" fill="#86efac" radius={[0, 4, 4, 0]} barSize={20} />
+                <Legend />
+                <Bar dataKey="Positive" stackId="a" fill="#4ade80" />
+                <Bar dataKey="Neutral" stackId="a" fill="#94a3b8" />
+                <Bar dataKey="Negative" stackId="a" fill="#f87171" />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
+      </div>
+
+      {/* Sentiment Trend Chart */}
+      <div className="bg-slate-800 border border-slate-700 p-6 rounded-xl">
+        <h3 className="text-lg font-semibold text-white mb-6">Sentiment Over Time</h3>
+        <div className="h-72">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={sentimentTrendData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
+              <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 12 }} />
+              <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} />
+              <Tooltip
+                contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#f8fafc' }}
+                itemStyle={{ color: '#f8fafc' }}
+              />
+              <Legend />
+              <Line type="monotone" dataKey="Positive" stroke="#4ade80" />
+              <Line type="monotone" dataKey="Neutral" stroke="#94a3b8" />
+              <Line type="monotone" dataKey="Negative" stroke="#f87171" />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Keyword Cloud */}
+      <div className="bg-slate-800 border border-slate-700 p-6 rounded-xl">
+        <h3 className="text-lg font-semibold text-white mb-6">Keyword Cloud</h3>
+        <KeywordCloud keywords={keywordData} />
       </div>
 
       {/* Recent Feed */}
